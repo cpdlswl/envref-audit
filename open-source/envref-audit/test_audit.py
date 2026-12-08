@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from audit import audit, python_keys, compare_baseline
+from audit import audit, python_keys, compare_baseline, javascript_keys
 import subprocess
 import sys
 import json
@@ -66,4 +66,27 @@ class AuditTest(unittest.TestCase):
             (p/'fixture.py').write_text('import os\nos.getenv("NO2")')
             (p/'app.py').write_text('import os\nos.getenv("YES")')
             self.assertEqual(audit(p, exclude=['generated','fixture.py'])['missing'],['YES'])
+    def test_js_comments_strings(self):
+        src = """// process.env.COMMENT
+/* process.env.BLOCK */
+const text = "process.env.STRING";
+const other = 'import.meta.env.FAKE';
+const value = process.env.ACTUAL;
+"""
+        self.assertEqual(javascript_keys(src), {'ACTUAL'})
+    def test_js_brackets_and_whitespace(self):
+        src = """process /* note */ . env [ "ONE" ];
+import . meta . env . TWO;
+process.env?.THREE;
+process.env?.['FOUR'];"""
+        self.assertEqual(javascript_keys(src), {'ONE','TWO','THREE','FOUR'})
+    def test_js_dynamic_and_nested(self):
+        src = "process.env[key]; obj.process.env.NO; process.env['NOT-VALID']; process.env.YES;"
+        self.assertEqual(javascript_keys(src), {'YES'})
+    def test_js_template_plain(self):
+        src = "const text = `process.env.FAKE`; process.env.YES;"
+        self.assertEqual(javascript_keys(src), {'YES'})
+    def test_js_escaped_string(self):
+        src = r'const s = "escaped \" process.env.NO"; process.env.YES;'
+        self.assertEqual(javascript_keys(src), {'YES'})
 if __name__=='__main__': unittest.main()
