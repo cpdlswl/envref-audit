@@ -1,0 +1,57 @@
+name: EnvRef consumer integration
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create isolated consumer projects
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .consumer-test/valid .consumer-test/invalid .consumer-test/broken
+          printf 'APP_PORT=\n' > .consumer-test/valid/.env.example
+          printf 'import os\nport = os.getenv("APP_PORT")\n' > .consumer-test/valid/app.py
+          printf 'APP_PORT=\n' > .consumer-test/invalid/.env.example
+          printf 'const token = process.env.API_TOKEN;\n' > .consumer-test/invalid/app.js
+          touch .consumer-test/broken/.env.example
+          printf 'def !\n' > .consumer-test/broken/app.py
+      - name: Valid project passes
+        id: valid
+        uses: ./
+        with:
+          root: .consumer-test/valid
+      - name: Missing declaration fails
+        id: invalid
+        continue-on-error: true
+        uses: ./
+        with:
+          root: .consumer-test/invalid
+      - name: Strict scan fails on syntax error
+        id: broken
+        continue-on-error: true
+        uses: ./
+        with:
+          root: .consumer-test/broken
+      - name: Non-strict scan permits skipped files
+        id: nonstrict
+        uses: ./
+        with:
+          root: .consumer-test/broken
+          strict: 'false'
+      - name: Assert expected outcomes
+        shell: bash
+        env:
+          VALID: ${{ steps.valid.outcome }}
+          INVALID: ${{ steps.invalid.outcome }}
+          BROKEN: ${{ steps.broken.outcome }}
+          NONSTRICT: ${{ steps.nonstrict.outcome }}
+        run: |
+          test "$VALID" = success
+          test "$INVALID" = failure
+          test "$BROKEN" = failure
+          test "$NONSTRICT" = success
