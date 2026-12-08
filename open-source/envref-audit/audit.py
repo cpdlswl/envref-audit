@@ -8,8 +8,40 @@ from pathlib import Path
 
 KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 DECL = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=")
-JS = re.compile(r'''\b(?:process\.env|import\.meta\.env)(?:\.([A-Za-z_][A-Za-z0-9_]*)|\[\s*['"]([A-Za-z_][A-Za-z0-9_]*)['"]\s*\])''')
+
 SKIP = {'.git','node_modules','.venv','venv','dist','build','__pycache__','.next','coverage'}
+
+# Lightweight lexical scanner, not a complete JavaScript parser.
+JS_TOKEN = re.compile(r"""(?P<space>\s+)|(?P<comment>//[^\r\n]*|/\*[\s\S]*?(?:\*/|\Z))|(?P<string>"(?:\\[\s\S]|[^"\\])*"|\'(?:\\[\s\S]|[^\'\\])*\')|(?P<template>`(?:\\[\s\S]|[^`\\])*`)|(?P<ident>[$A-Za-z_][$A-Za-z_0-9]*)|(?P<punct>\?\.|.)""", re.DOTALL)
+
+def javascript_keys(source):
+    """Recognize static property accesses outside ordinary comments and strings."""
+    tokens = [(m.lastgroup, m.group()) for m in JS_TOKEN.finditer(source)
+              if m.lastgroup not in {'space', 'comment'}]
+    found = set()
+    for i, (kind, value) in enumerate(tokens):
+        if kind != 'ident' or value not in {'process', 'import'}:
+            continue
+        if i and tokens[i-1][1] in {'.', '?.'}:
+            continue
+        prefix = ['process', '.', 'env'] if value == 'process' else ['import', '.', 'meta', '.', 'env']
+        if [v for _, v in tokens[i:i+len(prefix)]] != prefix:
+            continue
+        j = i + len(prefix)
+        if j + 1 >= len(tokens):
+            continue
+        op = tokens[j][1]
+        if op in {'.', '?.'} and tokens[j+1][0] == 'ident':
+            key = tokens[j+1][1]
+        else:
+            if op == '?.':
+                j += 1
+            if j + 2 >= len(tokens) or tokens[j][1] != '[' or tokens[j+1][0] != 'string' or tokens[j+2][1] != ']':
+                continue
+            key = tokens[j+1][1][1:-1]
+        if KEY.fullmatch(key):
+            found.add(key)
+    return found
 
 def python_keys(source):
     """Resolve simple os imports and aliases; do not assume bare names are os."""
@@ -91,7 +123,7 @@ def audit(root, example='.env.example', exclude=()):
             try:
                 if path.stat().st_size > 1_000_000: raise ValueError('file too large')
                 source = path.read_text(encoding='utf-8')
-                keys = python_keys(source) if path.suffix=='.py' else {a or b for a,b in JS.findall(source)}
+                keys = python_keys(source) if path.suffix=='.py' else javascript_keys(source)
             except (OSError, UnicodeError, SyntaxError, ValueError):
                 skipped.append(rel.as_posix()); continue
             for key in keys: used.setdefault(key,[]).append(rel.as_posix())
