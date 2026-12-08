@@ -109,7 +109,12 @@ def audit(root, example='.env.example', exclude=()):
     contract = (root / example).resolve()
     if not root.is_dir() or not contract.is_relative_to(root) or not contract.is_file():
         raise ValueError('Root and example file must exist; example must be inside root')
-    declared = {m.group(1) for line in contract.read_text(encoding='utf-8').splitlines() if (m:=DECL.match(line))}
+    declarations = {}
+    for number, line in enumerate(contract.read_text(encoding='utf-8-sig').splitlines(), 1):
+        if match := DECL.match(line):
+            declarations.setdefault(match.group(1), []).append(number)
+    declared = set(declarations)
+    duplicates = {key: lines for key, lines in sorted(declarations.items()) if len(lines) > 1}
     def excluded(path):
         return any(fnmatchcase(path, pattern) for pattern in exclude)
     used = {}; skipped = []
@@ -127,7 +132,7 @@ def audit(root, example='.env.example', exclude=()):
             except (OSError, UnicodeError, SyntaxError, ValueError):
                 skipped.append(rel.as_posix()); continue
             for key in keys: used.setdefault(key,[]).append(rel.as_posix())
-    return {'missing': sorted(set(used)-declared), 'unused': sorted(declared-set(used)), 'references': dict(sorted(used.items())), 'skipped': skipped}
+    return {'missing': sorted(set(used)-declared), 'unused': sorted(declared-set(used)), 'references': dict(sorted(used.items())), 'skipped': skipped, 'duplicates': duplicates}
 
 def compare_baseline(result, baseline):
     """Report new missing keys and new file-level missing references."""
@@ -150,6 +155,7 @@ def main():
     parser.add_argument('--strict',action='store_true')
     parser.add_argument('--baseline', type=Path, help='Compare against a reviewed JSON report.')
     parser.add_argument('--exclude', action='append', default=[], metavar='GLOB', help='Exclude matching root-relative paths; repeatable.')
+    parser.add_argument('--fail-duplicates', action='store_true', help='Fail on repeated declarations in the example contract.')
     args=parser.parse_args()
     try:
         result=audit(args.root,args.example,args.exclude)
@@ -160,10 +166,12 @@ def main():
     else:
         for category in ('missing','unused','skipped') + (('new_missing','resolved_missing') if args.baseline else ()):
             print(f'{category}: '+(', '.join(result[category]) or 'none'))
+        for key, lines in result['duplicates'].items():
+            print(f'duplicate {key}: lines '+', '.join(map(str, lines)))
         if args.baseline:
             for key, paths in result['new_missing_references'].items():
                 print(f'new reference {key}: '+', '.join(paths))
     violations = (result['new_missing'] or result['new_missing_references']) if args.baseline else result['missing']
-    return int(bool(violations or (args.strict and result['skipped'])))
+    return int(bool(violations or (args.strict and result['skipped']) or (args.fail_duplicates and result['duplicates'])))
 
 if __name__=='__main__': raise SystemExit(main())
