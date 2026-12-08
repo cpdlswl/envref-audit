@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 (development)
+
+- Generate blank configuration templates directly from static source references; no existing env file is required or read.
+- Abort template output when supported files cannot be scanned.
+- Use a dedicated import module (`envref_audit`) instead of installing a generic `audit` module, preserving the source script entry point.
+- Build and smoke-test wheels outside the checkout and publish CI artifacts.
+- Three additional regression tests; 23 total.
+
 ## 0.5.0
 
 - Report duplicate example-file declarations with line numbers, without displaying values.
