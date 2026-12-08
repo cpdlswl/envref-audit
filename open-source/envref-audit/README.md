@@ -41,6 +41,10 @@ The initial command may exit 1 if declarations are missing. Review the baseline 
 
 Python references are detected using AST. JavaScript/TypeScript detection uses a lightweight lexical scanner: it skips ordinary comments, quoted strings and plain template literals, and recognizes static dot and bracket property accesses. It is not a full parser: regex literals, template interpolations (especially nested templates), shadowed identifiers, JSX text and escaped property keys are not reliably handled. Simple Python `import os as ...` and `from os import ... as ...` aliases are supported. Names rebound anywhere in a file are conservatively ignored, so some valid references may be missed. Dynamic keys are not supported. This tool is not a secret scanner. Unused declarations are informational.
 
+## Duplicate declarations
+
+The JSON report includes a `duplicates` mapping from repeated key names to declaration line numbers. The text output also lists these findings. To fail CI on duplicates, add `--fail-duplicates`. Values are never included. Detection is line-based and assumes one declaration per line; multiline quoted values may cause false positives.
+
 ## Continuous integration
 
 See [CI integration example](examples/ci.md) for a copyable GitHub Actions job. It installs from a reviewed Git commit and checks a non-secret contract.
