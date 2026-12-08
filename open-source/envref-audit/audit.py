@@ -1,6 +1,7 @@
 import argparse
 import ast
 import json
+from fnmatch import fnmatchcase
 import os
 import re
 from pathlib import Path
@@ -11,35 +12,81 @@ JS = re.compile(r'''\b(?:process\.env|import\.meta\.env)(?:\.([A-Za-z_][A-Za-z0-
 SKIP = {'.git','node_modules','.venv','venv','dist','build','__pycache__','.next','coverage'}
 
 def python_keys(source):
+    """Resolve simple os imports and aliases; do not assume bare names are os."""
     tree = ast.parse(source)
     found = set()
+    aliases = {}
+    ambiguous = set()
+
+    def bind(name, target):
+        if name in aliases and aliases[name] != target:
+            ambiguous.add(name)
+        aliases[name] = target
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for item in node.names:
+                if item.name == 'os':
+                    bind(item.asname or 'os', 'os')
+                else:
+                    ambiguous.add(item.asname or item.name.split('.')[0])
+        elif isinstance(node, ast.ImportFrom):
+            for item in node.names:
+                if node.module == 'os' and node.level == 0 and item.name in {'getenv','environ'}:
+                    bind(item.asname or item.name, 'os.' + item.name)
+                else:
+                    ambiguous.add(item.asname or item.name)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            ambiguous.add(node.id)
+        elif isinstance(node, ast.arg):
+            ambiguous.add(node.arg)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            ambiguous.add(node.name)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            ambiguous.add(node.name)
+        elif isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+            ambiguous.add(node.name)
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            ambiguous.add(node.rest)
+
     def dotted(node):
-        if isinstance(node, ast.Name): return node.id
-        if isinstance(node, ast.Attribute): return dotted(node.value) + '.' + node.attr
+        if isinstance(node, ast.Name):
+            return aliases.get(node.id, '') if node.id not in ambiguous else ''
+        if isinstance(node, ast.Attribute):
+            base = dotted(node.value)
+            return base + '.' + node.attr if base else ''
         return ''
+
     for node in ast.walk(tree):
         val = None
-        if isinstance(node, ast.Call) and dotted(node.func) in {'os.getenv','os.environ.get','getenv','environ.get'} and node.args:
-            val = node.args[0]
-        elif isinstance(node, ast.Subscript) and dotted(node.value) in {'os.environ','environ'}:
-            val = node.slice
+        if isinstance(node, ast.Call) and dotted(node.func) in {'os.getenv','os.environ.get'}:
+            if node.args:
+                val = node.args[0]
+            else:
+                val = next((kw.value for kw in node.keywords if kw.arg == 'key'), None)
+        elif isinstance(node, ast.Subscript) and dotted(node.value) == 'os.environ':
+            if isinstance(node.ctx, ast.Load):
+                val = node.slice
         if isinstance(val, ast.Constant) and isinstance(val.value,str) and KEY.fullmatch(val.value):
             found.add(val.value)
     return found
 
-def audit(root, example='.env.example'):
+
+def audit(root, example='.env.example', exclude=()):
     root = Path(root).resolve()
     contract = (root / example).resolve()
     if not root.is_dir() or not contract.is_relative_to(root) or not contract.is_file():
         raise ValueError('Root and example file must exist; example must be inside root')
     declared = {m.group(1) for line in contract.read_text(encoding='utf-8').splitlines() if (m:=DECL.match(line))}
+    def excluded(path):
+        return any(fnmatchcase(path, pattern) for pattern in exclude)
     used = {}; skipped = []
     for folder, dirs, files in os.walk(root, followlinks=False):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP and not (Path(folder)/d).is_symlink())
+        dirs[:] = sorted(d for d in dirs if d not in SKIP and not (Path(folder)/d).is_symlink() and not excluded((Path(folder)/d).relative_to(root).as_posix()))
         for filename in sorted(files):
             path = Path(folder)/filename
             rel = path.relative_to(root)
-            if path.is_symlink() or not path.is_file(): continue
+            if path.is_symlink() or not path.is_file() or excluded(rel.as_posix()): continue
             if path.suffix not in {'.py','.js','.jsx','.ts','.tsx','.mjs','.cjs'}: continue
             try:
                 if path.stat().st_size > 1_000_000: raise ValueError('file too large')
@@ -70,9 +117,10 @@ def main():
     parser.add_argument('--json',action='store_true')
     parser.add_argument('--strict',action='store_true')
     parser.add_argument('--baseline', type=Path, help='Compare against a reviewed JSON report.')
+    parser.add_argument('--exclude', action='append', default=[], metavar='GLOB', help='Exclude matching root-relative paths; repeatable.')
     args=parser.parse_args()
     try:
-        result=audit(args.root,args.example)
+        result=audit(args.root,args.example,args.exclude)
         if args.baseline:
             result.update(compare_baseline(result,json.loads(args.baseline.read_text(encoding='utf-8'))))
     except (ValueError,OSError,UnicodeError) as exc: parser.error(str(exc))
