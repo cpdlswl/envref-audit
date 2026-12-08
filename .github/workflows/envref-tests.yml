@@ -19,5 +19,24 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m unittest -v
-      - run: python -m pip install .
-      - run: envref-audit --help
+      - name: Build distribution wheel
+        run: python -m pip wheel --no-deps . --wheel-dir "$RUNNER_TEMP/envref-wheels"
+      - name: Install and smoke-test the built wheel outside checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --no-deps "$RUNNER_TEMP"/envref-wheels/*.whl
+          cd "$RUNNER_TEMP"
+          envref-audit --help
+          mkdir -p smoke-project
+          printf 'import os\nos.getenv("PORT")\n' > smoke-project/app.py
+          envref-audit smoke-project --template > generated.env.example
+          printf 'PORT=\n' > expected.env.example
+          diff -u expected.env.example generated.env.example
+      - name: Upload installable wheel
+        if: matrix.python == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          name: envref-audit-wheel
+          path: ${{ runner.temp }}/envref-wheels/*.whl
+          if-no-files-found: error
