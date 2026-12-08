@@ -89,4 +89,21 @@ process.env?.['FOUR'];"""
     def test_js_escaped_string(self):
         src = r'const s = "escaped \" process.env.NO"; process.env.YES;'
         self.assertEqual(javascript_keys(src), {'YES'})
+    def test_duplicate_declarations(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)
+            (p/'.env.example').write_text('\ufeffA=first-placeholder\n# A=comment\nexport A = second-placeholder\nB=\n', encoding='utf-8')
+            r=audit(p)
+            self.assertEqual(r['duplicates'], {'A':[1,3]})
+            self.assertEqual(r['unused'], ['A','B'])
+            self.assertNotIn('placeholder',str(r))
+    def test_duplicate_cli(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d); (p/'.env.example').write_text('A=one\nA=two\n')
+            cmd=[sys.executable,str(Path(__file__).with_name('audit.py')),d,'--json']
+            ordinary=subprocess.run(cmd,capture_output=True,text=True)
+            strict=subprocess.run(cmd+['--fail-duplicates'],capture_output=True,text=True)
+            self.assertEqual(ordinary.returncode,0)
+            self.assertEqual(strict.returncode,1)
+            self.assertEqual(json.loads(strict.stdout)['duplicates'],{'A':[1,2]})
 if __name__=='__main__': unittest.main()
