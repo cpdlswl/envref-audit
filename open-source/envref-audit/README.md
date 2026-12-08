@@ -1,15 +1,34 @@
 # EnvRef Audit
 
-A standalone Python CLI for checking static environment-variable references against a non-secret `.env.example` file. The aim is to help developers detect missing configuration before deployment.
+Dependency-free static environment-variable contract checking for Python and JavaScript/TypeScript projects. Detect missing example declarations before deployment, including new file-level references in legacy projects.
 
-This directory is an independent open-source utility, not course material. Initial release is experimental and has no claimed adoption or external contributor history.
+## Run
 
-## Usage
+Python 3.10 or later. From this directory:
 
-From this directory, run `python audit.py /path/to/project --json`. Python 3.10+ is required. Exit 1 indicates missing declarations; `--strict` also fails on skipped source files. The tool does not read real `.env` files by default or output their values.
+```sh
+python audit.py /path/to/project --json
+python audit.py /path/to/project --strict
+python -m unittest -v
+```
 
-## Contributions
+The scanner does not read real .env files by default, does not print variable values, and makes no network requests. Only pass a non-secret example contract. Exit 1 means missing declarations (or skipped source files in strict mode); exit 2 means invalid input.
 
-Report reproducible issues and add regression tests for fixes. No credentials, generated engagement, or unrelated PRs. JavaScript and TypeScript detection is heuristic and can produce false positives. Dynamic references are outside the initial scope.
+## Gradual adoption
 
-License: MIT.
+Capture a baseline at a reviewed commit, then check new work against it.
+
+```sh
+python audit.py /path/to/project --json > baseline.json
+python audit.py /path/to/project --baseline baseline.json --strict
+```
+
+The initial command may exit 1 if declarations are missing. Review the baseline before committing it; it includes variable names and source paths. The next command fails on new missing keys or new source files referencing previously missing keys. Existing debt remains visible.
+
+## Limitations
+
+Python references are detected using AST. JavaScript/TypeScript detection uses a heuristic regex and may match comments and strings. Dynamic keys and some import aliases are not supported. This tool is not a secret scanner. Unused declarations are informational.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). MIT licensed. Initial public prototype; no adoption or external contributor claims.
