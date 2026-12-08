@@ -2,6 +2,10 @@
 
 Dependency-free static environment-variable contract checking for Python and JavaScript/TypeScript projects. Detect missing example declarations before deployment, including new file-level references in legacy projects.
 
+## Install locally
+
+From this directory, run `python -m pip install .` to install the `envref-audit` command. This project is not yet published on PyPI.
+
 ## Run
 
 Python 3.10 or later. From this directory:
@@ -35,7 +39,11 @@ The initial command may exit 1 if declarations are missing. Review the baseline 
 
 ## Limitations
 
-Python references are detected using AST. JavaScript/TypeScript detection uses a heuristic regex and may match comments and strings. Simple Python `import os as ...` and `from os import ... as ...` aliases are supported. Names rebound anywhere in a file are conservatively ignored, so some valid references may be missed. Dynamic keys are not supported. This tool is not a secret scanner. Unused declarations are informational.
+Python references are detected using AST. JavaScript/TypeScript detection uses a lightweight lexical scanner: it skips ordinary comments, quoted strings and plain template literals, and recognizes static dot and bracket property accesses. It is not a full parser: regex literals, template interpolations (especially nested templates), shadowed identifiers, JSX text and escaped property keys are not reliably handled. Simple Python `import os as ...` and `from os import ... as ...` aliases are supported. Names rebound anywhere in a file are conservatively ignored, so some valid references may be missed. Dynamic keys are not supported. This tool is not a secret scanner. Unused declarations are informational.
+
+## Continuous integration
+
+See [CI integration example](examples/ci.md) for a copyable GitHub Actions job. It installs from a reviewed Git commit and checks a non-secret contract.
 
 ## Contributing
 
