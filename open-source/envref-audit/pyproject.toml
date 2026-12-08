@@ -4,14 +4,28 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "envref-audit"
-version = "0.5.0"
+version = "0.6.0"
 description = "Static environment-variable contract checks for Python and JavaScript projects"
 requires-python = ">=3.10"
 readme = "README.md"
 license = {text = "MIT"}
 
+keywords = ["dotenv", "configuration", "environment-variables", "ci", "static-analysis"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: Quality Assurance",
+]
+
+[project.urls]
+Homepage = "https://github.com/cpdlswl/envref-audit"
+Issues = "https://github.com/cpdlswl/envref-audit/issues"
+Changelog = "https://github.com/cpdlswl/envref-audit/blob/master/open-source/envref-audit/CHANGELOG.md"
+
 [project.scripts]
-envref-audit = "audit:main"
+envref-audit = "envref_audit:main"
 
 [tool.setuptools]
-py-modules = ["audit"]
+py-modules = ["envref_audit"]
