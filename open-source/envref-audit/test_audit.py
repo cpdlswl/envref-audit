@@ -48,4 +48,22 @@ class AuditTest(unittest.TestCase):
             try: (p/'app'/'linked').symlink_to(p/'external',target_is_directory=True)
             except OSError: self.skipTest('symlinks unavailable')
             self.assertEqual(audit(p/'app')['missing'],[])
+    def test_python_aliases(self):
+        src = 'import os as operating\nfrom os import getenv as get, environ as env\noperating.getenv("A")\nget(key="B")\nenv["C"]\nenv.get("D")'
+        self.assertEqual(python_keys(src), {'A','B','C','D'})
+    def test_unrelated_functions(self):
+        src = 'from other import getenv\ngetenv("WRONG")\nclass X: pass\nos=X()\nos.getenv("WRONG2")'
+        self.assertEqual(python_keys(src), set())
+    def test_shadowed_alias(self):
+        src = 'import os as env\ndef f(env):\n    return env.getenv("WRONG")'
+        self.assertEqual(python_keys(src), set())
+    def test_python_write_only(self):
+        self.assertEqual(python_keys('import os\nos.environ["WRITTEN"]="x"\nx=os.environ["READ"]'), {'READ'})
+    def test_exclude(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d); (p/'.env.example').touch();(p/'generated').mkdir()
+            (p/'generated'/'x.py').write_text('import os\nos.getenv("NO")')
+            (p/'fixture.py').write_text('import os\nos.getenv("NO2")')
+            (p/'app.py').write_text('import os\nos.getenv("YES")')
+            self.assertEqual(audit(p, exclude=['generated','fixture.py'])['missing'],['YES'])
 if __name__=='__main__': unittest.main()
