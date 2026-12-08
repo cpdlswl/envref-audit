@@ -1,6 +1,6 @@
 # Integrate EnvRef Audit into GitHub Actions
 
-This tool is not currently published on PyPI. Install it from a reviewed immutable commit, not an unreviewed moving branch. Replace REVIEWED_COMMIT below with a full commit SHA from this repository. The example uses the current repository name; update the URL if it is renamed.
+This tool is not currently published on PyPI. Install it from a reviewed immutable commit, not an unreviewed moving branch. Replace REVIEWED_COMMIT below with a full commit SHA from this repository. 
 
 ```yaml
 name: Configuration contract
@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install "git+https://github.com/cpdlswl/EE217.git@REVIEWED_COMMIT#subdirectory=open-source/envref-audit"
+      - run: python -m pip install "git+https://github.com/cpdlswl/envref-audit.git@REVIEWED_COMMIT#subdirectory=open-source/envref-audit"
       - run: envref-audit . --strict --exclude generated
 ```
 
