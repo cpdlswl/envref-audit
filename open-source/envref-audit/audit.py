@@ -50,20 +50,40 @@ def audit(root, example='.env.example'):
             for key in keys: used.setdefault(key,[]).append(rel.as_posix())
     return {'missing': sorted(set(used)-declared), 'unused': sorted(declared-set(used)), 'references': dict(sorted(used.items())), 'skipped': skipped}
 
+def compare_baseline(result, baseline):
+    """Report new missing keys and new file-level missing references."""
+    if not isinstance(baseline, dict) or not isinstance(baseline.get('missing'), list) or not isinstance(baseline.get('references'), dict):
+        raise ValueError('Invalid baseline report')
+    if not all(isinstance(k, str) for k in baseline['missing']):
+        raise ValueError('Invalid baseline missing list')
+    if not all(isinstance(k, str) and isinstance(v, list) and all(isinstance(p, str) for p in v) for k,v in baseline['references'].items()):
+        raise ValueError('Invalid baseline references')
+    old = set(baseline['missing'])
+    current = set(result['missing'])
+    return {'new_missing': sorted(current-old), 'resolved_missing': sorted(old-current),
+            'new_missing_references': {k: sorted(set(result['references'][k])-set(baseline['references'].get(k,[]) if k in old else [])) for k in sorted(current) if set(result['references'][k])-set(baseline['references'].get(k,[]) if k in old else [])}}
+
 def main():
     parser=argparse.ArgumentParser(description='Audit static environment references.')
     parser.add_argument('root', nargs='?',default='.')
     parser.add_argument('--example',default='.env.example')
     parser.add_argument('--json',action='store_true')
     parser.add_argument('--strict',action='store_true')
+    parser.add_argument('--baseline', type=Path, help='Compare against a reviewed JSON report.')
     args=parser.parse_args()
     try:
         result=audit(args.root,args.example)
+        if args.baseline:
+            result.update(compare_baseline(result,json.loads(args.baseline.read_text(encoding='utf-8'))))
     except (ValueError,OSError,UnicodeError) as exc: parser.error(str(exc))
     if args.json: print(json.dumps(result,indent=2))
     else:
-        for category in ('missing','unused','skipped'):
+        for category in ('missing','unused','skipped') + (('new_missing','resolved_missing') if args.baseline else ()):
             print(f'{category}: '+(', '.join(result[category]) or 'none'))
-    return int(bool(result['missing'] or (args.strict and result['skipped'])))
+        if args.baseline:
+            for key, paths in result['new_missing_references'].items():
+                print(f'new reference {key}: '+', '.join(paths))
+    violations = (result['new_missing'] or result['new_missing_references']) if args.baseline else result['missing']
+    return int(bool(violations or (args.strict and result['skipped'])))
 
 if __name__=='__main__': raise SystemExit(main())
