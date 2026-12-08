@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from audit import audit, python_keys, compare_baseline, javascript_keys
+from envref_audit import audit, python_keys, compare_baseline, javascript_keys, scan_references
 import subprocess
 import sys
 import json
@@ -106,4 +106,29 @@ process.env?.['FOUR'];"""
             self.assertEqual(ordinary.returncode,0)
             self.assertEqual(strict.returncode,1)
             self.assertEqual(json.loads(strict.stdout)['duplicates'],{'A':[1,2]})
+    def test_template_no_contract_or_values(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)
+            (p/'.env').write_text('PRIVATE_KEY=never-disclose')
+            (p/'app.py').write_text('import os\nos.getenv("B", "do-not-copy")\nos.getenv("A")')
+            (p/'app.js').write_text('process.env.B;process.env.C')
+            cmd=[sys.executable,str(Path(__file__).with_name('envref_audit.py')),d,'--template']
+            out=subprocess.run(cmd,capture_output=True,text=True)
+            self.assertEqual(out.returncode,0)
+            self.assertEqual(out.stdout,'A=\nB=\nC=\n')
+            self.assertEqual(out.stderr,'')
+            self.assertFalse((p/'.env.example').exists())
+    def test_template_fails_without_partial_output(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)
+            (p/'app.py').write_text('import os\nos.getenv("A")')
+            (p/'broken.py').write_text('def !')
+            out=subprocess.run([sys.executable,str(Path(__file__).with_name('envref_audit.py')),d,'--template'],capture_output=True,text=True)
+            self.assertEqual(out.returncode,1)
+            self.assertEqual(out.stdout,'')
+            self.assertIn('broken.py',out.stderr)
+    def test_template_conflicting_options(self):
+        out=subprocess.run([sys.executable,str(Path(__file__).with_name('envref_audit.py')),'--template','--json'],capture_output=True,text=True)
+        self.assertEqual(out.returncode,2)
+        self.assertEqual(out.stdout,'')
 if __name__=='__main__': unittest.main()
