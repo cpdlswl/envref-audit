@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+- Report duplicate example-file declarations with line numbers, without displaying values.
+- Add opt-in `--fail-duplicates` for CI and tolerate UTF-8 BOM in the example file.
+- Add two regression tests (20 total).
+- Duplicate detection assumes one declaration per line; multiline values are a documented limitation.
+
 ## 0.4.0
 
 - Token-based static JavaScript property recognition, including whitespace, comments and optional chaining after `env`.
