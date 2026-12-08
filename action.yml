@@ -1,0 +1,38 @@
+name: EnvRef Audit
+description: Check static Python and JavaScript environment references against a non-secret example contract.
+inputs:
+  root:
+    description: Project root, relative to the checked-out workspace.
+    default: '.'
+  example:
+    description: Non-secret contract path, relative to project root.
+    default: '.env.example'
+  strict:
+    description: Fail if a source file cannot be scanned (true or false).
+    default: 'true'
+  baseline:
+    description: Optional reviewed JSON baseline path, relative to workspace.
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Check configuration contract
+      shell: bash
+      env:
+        AUDIT_ROOT: ${{ inputs.root }}
+        AUDIT_EXAMPLE: ${{ inputs.example }}
+        AUDIT_STRICT: ${{ inputs.strict }}
+        AUDIT_BASELINE: ${{ inputs.baseline }}
+      run: |
+        set -euo pipefail
+        args=("$AUDIT_ROOT" --example "$AUDIT_EXAMPLE")
+        case "$AUDIT_STRICT" in
+          true) args+=(--strict);;
+          false) ;;
+          *) echo "strict must be true or false" >&2; exit 2;;
+        esac
+        if [[ -n "$AUDIT_BASELINE" ]]; then args+=(--baseline "$AUDIT_BASELINE"); fi
+        python "$GITHUB_ACTION_PATH/open-source/envref-audit/audit.py" "${args[@]}"
