@@ -18,6 +18,12 @@ python -m unittest -v
 
 The scanner does not read real .env files by default, does not print variable values, and makes no network requests. Only pass a non-secret example contract. Exit 1 means missing declarations (or skipped source files in strict mode); exit 2 means invalid input.
 
+## Generate a blank configuration template
+
+For a new project, run `envref-audit /path/to/project --template` to print sorted, unique variable declarations with blank values. This mode does not require or read an existing .env file, does not copy source-code defaults, and does not modify any files.
+
+Review the output before saving it as a new .env.example. Do not redirect it over an existing contract. Template generation fails without emitting partial declarations if a supported source file cannot be scanned. Static analysis remains heuristic; dynamic keys and unsupported syntax may be missed.
+
 ## Exclude generated sources
 
 Repeat `--exclude` with root-relative paths or glob patterns. Quote patterns to avoid shell expansion.
