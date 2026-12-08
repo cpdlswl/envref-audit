@@ -1,7 +1,10 @@
 import tempfile
 import unittest
 from pathlib import Path
-from audit import audit, python_keys
+from audit import audit, python_keys, compare_baseline
+import subprocess
+import sys
+import json
 
 class AuditTest(unittest.TestCase):
     def test_python(self):
@@ -21,4 +24,28 @@ class AuditTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d); (p/'app').mkdir(); (p/'other').touch()
             with self.assertRaises(ValueError): audit(p/'app','../other')
+    def test_baseline(self):
+        old={'missing':['A','C'],'references':{'A':['x.py'],'C':['z.py']}}
+        new={'missing':['A','B'],'references':{'A':['x.py','y.py'],'B':['a.js']}}
+        self.assertEqual(compare_baseline(new,old),{'new_missing':['B'],'resolved_missing':['C'],'new_missing_references':{'A':['y.py'],'B':['a.js']}})
+    def test_invalid_baseline(self):
+        with self.assertRaises(ValueError): compare_baseline({}, {'missing': ['A'], 'references': {'A': 'x.py'}})
+    def test_cli_baseline(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d); (p/'.env.example').touch(); (p/'app.py').write_text('import os\nos.getenv("A")')
+            cmd=[sys.executable,str(Path(__file__).with_name('audit.py')),d,'--json']
+            first=subprocess.run(cmd,capture_output=True,text=True)
+            self.assertEqual(first.returncode,1)
+            baseline=p/'baseline.json';baseline.write_text(first.stdout)
+            same=subprocess.run(cmd+['--baseline',str(baseline)],capture_output=True,text=True)
+            self.assertEqual(same.returncode,0)
+            (p/'new.py').write_text('import os\nos.getenv("A")')
+            new=subprocess.run(cmd+['--baseline',str(baseline)],capture_output=True,text=True)
+            self.assertEqual(new.returncode,1);self.assertEqual(json.loads(new.stdout)['new_missing_references'],{'A':['new.py']})
+    def test_symlink_skip(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);(p/'app').mkdir();(p/'external').mkdir();(p/'app'/'.env.example').touch();(p/'external'/'x.py').write_text('import os\nos.getenv("OUTSIDE")')
+            try: (p/'app'/'linked').symlink_to(p/'external',target_is_directory=True)
+            except OSError: self.skipTest('symlinks unavailable')
+            self.assertEqual(audit(p/'app')['missing'],[])
 if __name__=='__main__': unittest.main()
