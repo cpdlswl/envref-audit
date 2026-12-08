@@ -14,6 +14,14 @@ python -m unittest -v
 
 The scanner does not read real .env files by default, does not print variable values, and makes no network requests. Only pass a non-secret example contract. Exit 1 means missing declarations (or skipped source files in strict mode); exit 2 means invalid input.
 
+## Exclude generated sources
+
+Repeat `--exclude` with root-relative paths or glob patterns. Quote patterns to avoid shell expansion.
+
+```sh
+python audit.py . --exclude generated --exclude 'fixtures/*' --strict
+```
+
 ## Gradual adoption
 
 Capture a baseline at a reviewed commit, then check new work against it.
@@ -27,7 +35,7 @@ The initial command may exit 1 if declarations are missing. Review the baseline 
 
 ## Limitations
 
-Python references are detected using AST. JavaScript/TypeScript detection uses a heuristic regex and may match comments and strings. Dynamic keys and some import aliases are not supported. This tool is not a secret scanner. Unused declarations are informational.
+Python references are detected using AST. JavaScript/TypeScript detection uses a heuristic regex and may match comments and strings. Simple Python `import os as ...` and `from os import ... as ...` aliases are supported. Names rebound anywhere in a file are conservatively ignored, so some valid references may be missed. Dynamic keys are not supported. This tool is not a secret scanner. Unused declarations are informational.
 
 ## Contributing
 
